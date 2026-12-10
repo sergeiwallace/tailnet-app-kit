@@ -1,0 +1,17 @@
+import { loadDeclaration } from "@tailnet-app-kit/core/declaration";
+import { memberConfig } from "@tailnet-app-kit/core/vite";
+
+const declaration = loadDeclaration("webapp.toml");
+
+export default {
+  ...memberConfig({ declaration, apiPort: {{ port }} }),
+  define: {
+    __LIVE_OPTIONS__: JSON.stringify({
+      pollIntervalSeconds: declaration.poll_interval_seconds,
+      maxBackoffSeconds: declaration.max_backoff_seconds,
+    }),
+  },
+  test: {
+    include: ["tests/js/**/*.test.js"],
+  },
+};

@@ -1,0 +1,49 @@
+_min_copier_version: "9.19.0"
+_subdirectory: template
+_templates_suffix: .jinja
+
+app_id:
+  type: str
+  help: "App id: a lowercase slug, the app's path /<id>/ and its unit name (e.g. example-app)"
+  validator: >-
+    {% if not (app_id | regex_search('^[a-z][a-z0-9-]{1,30}$')) %}app_id {{ app_id | tojson }} is not a lowercase slug: start with a-z, then 1 to 30 of a-z, 0-9 or -{% endif %}
+
+port:
+  type: int
+  help: "Loopback port the app listens on, 1024 to 65535; it goes in the host binding, never in webapp.toml"
+  validator: >-
+    {% if port < 1024 or port > 65535 %}port {{ port }} is outside 1024 to 65535{% endif %}
+
+title:
+  type: str
+  help: "Title for the manifest name and the portal row: at most 40 of letters, digits, spaces and -,()&"
+  default: "{{ app_id | replace('-', ' ') | capitalize }}"
+  validator: >-
+    {% if not (title | regex_search('^[A-Za-z0-9 ,()&-]{1,40}$')) %}title {{ title | tojson }} must be 1 to 40 of letters, digits, spaces and -,()&{% endif %}
+
+short_name:
+  type: str
+  help: "Short name for the home screen: at most 12 characters under the title rule"
+  default: "{{ title[:12] | trim }}"
+  validator: >-
+    {% if not (short_name | regex_search('^[A-Za-z0-9 ,()&-]{1,12}$')) %}short_name {{ short_name | tojson }} must be 1 to 12 of letters, digits, spaces and -,()&{% endif %}
+
+kit_repository:
+  type: str
+  help: "Git repository of tailnet-app-kit, for the Python and npm git dependencies"
+  default: "https://github.com/example/tailnet-app-kit"
+
+kit_tag:
+  type: str
+  help: "Tag of tailnet-app-kit both dependencies pin"
+  default: "v0.1.0"
+
+kit_path:
+  type: str
+  help: "A local tailnet-app-kit checkout to depend on instead of the git tag; leave empty to pin the tag"
+  default: ""
+
+module:
+  type: str
+  default: "{{ app_id | replace('-', '_') }}"
+  when: false

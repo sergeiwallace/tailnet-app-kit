@@ -1,0 +1,67 @@
+{
+  "DECLARATION": {
+    "defaults": {
+      "dependencies": [],
+      "health_failures_before_restart": 3,
+      "max_backoff_seconds": 300,
+      "poll_interval_seconds": 30
+    },
+    "integer_ranges": {
+      "health_failures_before_restart": [
+        1,
+        10
+      ],
+      "max_backoff_seconds": [
+        5,
+        3600
+      ],
+      "poll_interval_seconds": [
+        5,
+        3600
+      ]
+    },
+    "patterns": {
+      "colour": "^#[0-9a-fA-F]{6}$",
+      "slug": "^[a-z][a-z0-9-]{1,30}$",
+      "start_entry": "^[A-Za-z0-9._=:-]+$",
+      "title": "^[A-Za-z0-9 ,()&-]+$"
+    },
+    "required": [
+      "id",
+      "title",
+      "short_name",
+      "health",
+      "theme_color",
+      "background_color",
+      "start"
+    ],
+    "title_limits": {
+      "short_name": 12,
+      "title": 40
+    }
+  },
+  "EVENTS_PATH": "/api/events",
+  "HEALTH_PATH": "/healthz",
+  "HEALTH_TIMEOUT_SECONDS": 2.0,
+  "HOST_ENV": "TAILNET_APP_HOST",
+  "IDENTITY_HEADER": "Tailscale-User-Login",
+  "PORT_ENV": "TAILNET_APP_PORT",
+  "RECEIPTS_ROUTE": "/.well-known/tailnet-app-kit/receipts.json",
+  "RESPONSE_KINDS": [
+    "html",
+    "api",
+    "asset",
+    "error"
+  ],
+  "REVISION_ENV": "TAILNET_APP_REVISION",
+  "SECURITY_HEADERS": {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'self'; base-uri 'self'; frame-ancestors 'self'; object-src 'none'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Content-Type-Options": "nosniff"
+  },
+  "SSE_ERROR_EVENT": "upstream-error",
+  "SSE_STATE_EVENT": "state",
+  "STATE_DIR_ENV": "TAILNET_APP_STATE_DIR",
+  "STATE_PATH": "/api/state"
+}

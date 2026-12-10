@@ -1,0 +1,21 @@
+{
+  "name": "{{ app_id }}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tailnet-app-kit/core": "{% if kit_path %}file:{{ kit_path }}{% else %}git+{{ kit_repository }}.git#{{ kit_tag }}{% endif %}"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

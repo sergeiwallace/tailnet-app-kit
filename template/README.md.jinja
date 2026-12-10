@@ -1,0 +1,38 @@
+# {{ title }}
+
+An internal web app built on tailnet-app-kit. It is served only through `tailscale serve` at
+the host's MagicDNS name, `https://<host>.<tailnet domain>/{{ app_id }}/`, with no sign-in page.
+
+## Develop
+
+```sh
+npm install
+npm run build
+uv sync
+uv run pytest
+npm test
+```
+
+`npm run build` writes `dist/`, which the server serves, so build before running the Python tests.
+`npm run dev` serves the page with Vite and proxies `/{{ app_id }}/api` and `/{{ app_id }}/healthz`
+to the server on port {{ port }}; start the server beside it with
+`TAILNET_APP_PORT={{ port }} uv run {{ app_id }}`.
+
+The server's data comes from `read_state` in `src/{{ module }}/server.py`. The page shows it, its
+age and a refresh button, and follows changes over `/{{ app_id }}/api/events`, polling
+`/{{ app_id }}/api/state` while the stream is down.
+
+## Icons
+
+`icons/app.svg` is the one icon source. After changing it, run `uv run tailnet-app-kit icons` and
+commit the regenerated files beside it.
+
+## Check
+
+`uv run pytest` includes a test that starts the app locally, puts a stand-in for Serve in front of
+it under `/{{ app_id }}/`, and runs `tailnet-app-kit check` against it; every remote clause must pass.
+On the serving host, `tailnet-app-kit check --repo` runs this suite and records the repo clauses.
+
+## Deploy
+
+See [docs/procedures/{{ app_id }}-deploy.md](docs/procedures/{{ app_id }}-deploy.md).

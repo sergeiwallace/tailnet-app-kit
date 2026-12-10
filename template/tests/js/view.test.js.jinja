@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mountView } from "../../src/view.js";
+
+const BASE = "http://app.invalid/{{ app_id }}/";
+const OPTIONS = __LIVE_OPTIONS__;
+
+function element() {
+  const listeners = {};
+  return {
+    textContent: "",
+    hidden: false,
+    addEventListener(name, listener) {
+      (listeners[name] ??= []).push(listener);
+    },
+    click() {
+      for (const listener of listeners.click ?? []) listener();
+    },
+  };
+}
+
+function page() {
+  const parts = { data: element(), age: element(), stale: element(), refresh: element() };
+  return {
+    parts,
+    baseURI: BASE,
+    querySelector(selector) {
+      return parts[selector.match(/data-view="([a-z]+)"/)[1]];
+    },
+  };
+}
+
+function world({ streamUp = true } = {}) {
+  const state = { streamUp, upstreamUp: true, reads: 0, fetches: [], sources: [] };
+
+  class FakeSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      state.sources.push(this);
+      setTimeout(() => this.emit(state.streamUp ? "open" : "error"), 0);
+    }
+
+    addEventListener(name, listener) {
+      (this.listeners[name] ??= []).push(listener);
+    }
+
+    emit(name, payload) {
+      if (this.closed) return;
+      for (const listener of this.listeners[name] ?? []) {
+        listener(payload === undefined ? {} : { data: JSON.stringify(payload) });
+      }
+    }
+
+    close() {
+      this.closed = true;
+    }
+  }
+
+  async function fetch(url) {
+    state.fetches.push({ url, at: Date.now() });
+    if (!state.upstreamUp) {
+      return new Response(JSON.stringify({ error: "upstream is down", stale: true }), { status: 503 });
+    }
+    state.reads += 1;
+    return new Response(JSON.stringify({ data: { reads: state.reads }, version: state.reads, age_seconds: 0 }));
+  }
+
+  state.polls = () => state.fetches.filter(({ url }) => url.startsWith(`${BASE}api/state`));
+  return { state, EventSource: FakeSource, fetch };
+}
+
+describe("the page", () => {
+  let mounted;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    mounted?.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the declaration's poll interval and backoff cap", () => {
+    expect(OPTIONS).toEqual({ pollIntervalSeconds: 30, maxBackoffSeconds: 300 });
+  });
+
+  it("refreshes at once when the button is pressed and resets the age", async () => {
+    const { state, EventSource, fetch } = world();
+    const view = page();
+    mounted = mountView(view, { ...OPTIONS, EventSource, fetch });
+    await vi.advanceTimersByTimeAsync(0);
+    state.sources[0].emit("state", { data: { reads: 0 }, version: 1, age_seconds: 0 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(view.parts.age.textContent).toBe("2 min ago");
+
+    const pressed = Date.now();
+    view.parts.refresh.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(state.fetches).toHaveLength(1);
+    expect(state.fetches[0].url).toBe(`${BASE}api/state?refresh=1`);
+    expect(state.fetches[0].at - pressed).toBeLessThan(100);
+    expect(view.parts.age.textContent).toBe("0 s ago");
+    expect(JSON.parse(view.parts.data.textContent)).toEqual({ reads: 1 });
+  });
+
+  it("polls the state at the declared interval while the stream is down", async () => {
+    const { state, EventSource, fetch } = world({ streamUp: false });
+    mounted = mountView(page(), { ...OPTIONS, EventSource, fetch });
+    await vi.advanceTimersByTimeAsync(OPTIONS.pollIntervalSeconds * 3000 + 10);
+    const times = state.polls().map(({ at }) => at);
+    expect(times).toHaveLength(3);
+    expect(times[1] - times[0]).toBe(OPTIONS.pollIntervalSeconds * 1000);
+    expect(times[2] - times[1]).toBe(OPTIONS.pollIntervalSeconds * 1000);
+  });
+
+  it("keeps the last data marked stale and backs off when the upstream fails", async () => {
+    const { state, EventSource, fetch } = world({ streamUp: false });
+    const view = page();
+    mounted = mountView(view, { ...OPTIONS, EventSource, fetch });
+    await vi.advanceTimersByTimeAsync(OPTIONS.pollIntervalSeconds * 1000 + 10);
+    expect(JSON.parse(view.parts.data.textContent)).toEqual({ reads: 1 });
+
+    state.upstreamUp = false;
+    await vi.advanceTimersByTimeAsync(OPTIONS.pollIntervalSeconds * 1000 + 7_010);
+    const failures = state.polls().slice(1).map(({ at }) => at);
+    expect(failures.slice(1).map((at, index) => at - failures[index])).toEqual([1000, 2000, 4000]);
+    expect(view.parts.stale.hidden).toBe(false);
+    expect(JSON.parse(view.parts.data.textContent)).toEqual({ reads: 1 });
+  });
+
+  it("registers no service worker when the page boots", async () => {
+    const register = vi.fn();
+    const { EventSource, fetch } = world();
+    vi.stubGlobal("navigator", { serviceWorker: { register } });
+    vi.stubGlobal("document", page());
+    vi.stubGlobal("EventSource", EventSource);
+    vi.stubGlobal("fetch", fetch);
+    await import("../../src/main.js");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(register).not.toHaveBeenCalled();
+  });
+});

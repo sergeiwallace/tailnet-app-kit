@@ -1,0 +1,84 @@
+# Deploy {{ title }}
+
+How to deploy, check, roll back and remove `{{ app_id }}` on a serving host. The commands come
+from tailnet-app-kit; never write the unit, the health timer or the Serve route by hand.
+
+## Host binding
+
+The host's private binding file holds the values that name a host, a path or a port. Add one row
+for this app, with the port it was created for:
+
+```toml
+[host.example-host]
+state_root = "~/.local/state/tailnet-app-kit"
+
+[[app]]
+app = "{{ app_id }}"
+port = {{ port }}
+machines = ["example-host"]
+repo_path = "/srv/{{ app_id }}"
+alert_command = "/usr/local/bin/alert"
+```
+
+`tailnet-app-kit generate` refuses a port another app in the same binding file already uses.
+
+## Deploy
+
+In the checkout named by `repo_path`:
+
+```sh
+npm ci
+npm run build
+uv sync
+tailnet-app-kit generate --declaration webapp.toml --binding web-apps.toml --machine example-host
+```
+
+`generate` writes `{{ app_id }}.service`, `{{ app_id }}-health.service`, `{{ app_id }}-health.timer`,
+the app's and the probe's LaunchDaemon plists and `registry-row.json` into
+`<state_root>/{{ app_id }}/generated/`. On Linux, copy the three systemd files into
+`~/.config/systemd/user/`, then:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now {{ app_id }}.service {{ app_id }}-health.timer
+loginctl enable-linger "$USER"
+```
+
+On macOS, install the two plists in `/Library/LaunchDaemons` and load each with
+`sudo launchctl bootstrap system <plist>`. Add `registry-row.json` to the host's portal
+registry. Then add the route:
+
+```sh
+tailnet-app-kit serve apply --app {{ app_id }} --binding web-apps.toml --machine example-host
+```
+
+`serve apply` exits 3 when another upstream owns `/{{ app_id }}` or the port, 4 when
+another command holds the host's Serve lock, 5 when the Serve config changed outside the command,
+6 when the write or its check failed and it undid its own field, 7 when that undo failed, and 8
+when the LocalAPI socket is missing or not writable.
+
+## Check
+
+```sh
+tailnet-app-kit check --repo --binding web-apps.toml --machine example-host
+tailnet-app-kit check --host --app {{ app_id }} --binding web-apps.toml --machine example-host
+```
+
+Then, from another device on the tailnet:
+
+```sh
+tailnet-app-kit check https://example-host.tailnet.example/{{ app_id }}/ --out conformance.json
+```
+
+Every clause must pass. Fix the clause a failing line names; never mark it passed by hand.
+
+## Roll back
+
+Check out the previous revision in `repo_path`, run the Deploy commands again, and run the Check
+commands. The URL and the manifest scope stay the same, so a pinned app keeps working.
+
+## Remove
+
+Set `enabled = false` in this app's binding row and deploy again: the unit is masked, the Serve
+route is removed with `tailnet-app-kit serve remove` and the registry row is deleted. Before
+enabling it again, run `systemctl --user unmask {{ app_id }}.service`.

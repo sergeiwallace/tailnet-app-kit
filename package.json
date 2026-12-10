@@ -1,0 +1,58 @@
+{
+  "name": "@tailnet-app-kit/core",
+  "version": "0.1.0",
+  "description": "Node and Vite half of tailnet-app-kit: member headers, health, the Vite member preset, the live-refresh client and icon generation",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "exports": {
+    "./declaration": {
+      "types": "./js/declaration.d.ts",
+      "import": "./js/declaration.js"
+    },
+    "./member": {
+      "types": "./js/member.d.ts",
+      "import": "./js/member.js"
+    },
+    "./vite": {
+      "types": "./js/vite.d.ts",
+      "import": "./js/vite.js"
+    },
+    "./client": {
+      "types": "./js/client.d.ts",
+      "import": "./js/client.js"
+    },
+    "./icons": {
+      "types": "./js/icons.d.ts",
+      "import": "./js/icons.js"
+    },
+    "./contract.json": "./js/contract.json"
+  },
+  "bin": {
+    "tailnet-app-kit-icons": "./js/icons-cli.js"
+  },
+  "files": [
+    "js"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "smol-toml": "^1.9.1"
+  },
+  "peerDependencies": {
+    "vite": ">=7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

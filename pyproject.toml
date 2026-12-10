@@ -1,0 +1,56 @@
+[project]
+name = "tailnet-app-kit"
+version = "0.1.0"
+description = "Serve, supervise, health-check and verify internal web apps behind tailscale serve"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+dependencies = []
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.115", "uvicorn>=0.30"]
+
+[project.scripts]
+tailnet-app-kit = "tailnet_app_kit.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "mutmut==3.10.0",
+    "copier>=9.19",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tailnet_app_kit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+  "macos: needs a real macOS host with launchd; skipped elsewhere",
+  "systemd_user: needs a reachable systemd user manager; skipped elsewhere",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mutmut]
+source_paths = ["src/tailnet_app_kit/"]
+only_mutate = [
+  "src/tailnet_app_kit/generate.py",
+  "src/tailnet_app_kit/health.py",
+  "src/tailnet_app_kit/serve.py",
+  "src/tailnet_app_kit/live.py",
+]
+pytest_add_cli_args_test_selection = [
+  "tests/test_generate.py",
+  "tests/test_health_probe.py",
+  "tests/test_serve.py",
+  "tests/test_live.py",
+]
+pytest_add_cli_args = ["-m", "not systemd_user and not macos"]

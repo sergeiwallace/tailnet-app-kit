@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import urllib.request
+
+import pytest
+from tailnet_app_kit import contract
+
+
+def test_given_the_app_started_locally_when_the_kit_check_runs_then_every_remote_clause_passes(
+    served, tmp_path
+):
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tailnet_app_kit",
+            "check",
+            served.url,
+            "--out",
+            str(tmp_path / "conformance.json"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    receipt_path = tmp_path / "remote-receipt.json"
+    assert receipt_path.is_file(), completed.stdout + completed.stderr
+    clauses = json.loads(receipt_path.read_text(encoding="utf-8"))["clauses"]
+    assert set(clauses) == set(contract.clauses_of_kind("remote"))
+    failed = {
+        clause: result
+        for clause, result in clauses.items()
+        if result["result"] != "pass"
+    }
+    assert failed == {}
+
+
+@pytest.mark.tailnet_app_kit_clause("WA-15")
+def test_given_the_app_started_locally_when_the_event_stream_opens_then_it_sends_the_state(
+    served,
+):
+    url = f"http://127.0.0.1:{served.port}{contract.EVENTS_PATH}"
+    with urllib.request.urlopen(url, timeout=10) as stream:
+        assert stream.headers["content-type"].startswith("text/event-stream")
+        assert stream.readline().decode() == f"event: {contract.SSE_STATE_EVENT}\n"

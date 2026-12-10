@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from tailnet_app_kit import contract
+from tailnet_app_kit.declaration import load_declaration
+
+from {{ module }}.server import create_app
+
+ROOT = Path(__file__).resolve().parent.parent
+DECLARATION = load_declaration(ROOT / "webapp.toml")
+REVISION = "test-revision"
+HOP_HEADERS = {"connection", "content-length", "date", "server", "transfer-encoding"}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def built_frontend() -> Path:
+    dist = ROOT / "dist"
+    if not (dist / "index.html").is_file():
+        pytest.fail(f"{dist} has no index.html: run npm run build first")
+    return dist
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture
+def member_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    state = tmp_path / "state" / DECLARATION.id
+    monkeypatch.setenv(contract.PORT_ENV, str(free_port()))
+    monkeypatch.setenv(contract.STATE_DIR_ENV, str(state))
+    monkeypatch.setenv(contract.REVISION_ENV, REVISION)
+    return state
+
+
+@pytest.fixture
+def app(member_env: Path):
+    built_frontend()
+    return create_app(ROOT)
+
+
+class ServeStandIn:
+    def __init__(self, upstream_port: int) -> None:
+        prefix = f"/{DECLARATION.id}"
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path != prefix and not self.path.startswith(f"{prefix}/"):
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                upstream = (
+                    f"http://127.0.0.1:{upstream_port}{self.path[len(prefix) :] or '/'}"
+                )
+                try:
+                    with _OPENER.open(upstream, timeout=10) as answer:
+                        status, headers, body = (
+                            answer.status,
+                            answer.headers,
+                            answer.read(),
+                        )
+                except urllib.error.HTTPError as exc:
+                    status, headers, body = exc.code, exc.headers, exc.read()
+                self.send_response(status)
+                for name, value in headers.items():
+                    if name.lower() not in HOP_HEADERS:
+                        self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}{prefix}/"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@dataclass(frozen=True)
+class Served:
+    url: str
+    port: int
+
+
+def _wait_healthz(port: int, process: subprocess.Popen, timeout: float = 60.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise AssertionError(
+                f"the app exited {process.returncode} before /healthz answered"
+            )
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2):
+                return
+        except (urllib.error.URLError, OSError):
+            time.sleep(0.2)
+    raise AssertionError(f"/healthz on port {port} never answered")
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Iterator[Served]:
+    built_frontend()
+    port = free_port()
+    process = subprocess.Popen(
+        [sys.executable, "-m", "{{ module }}"],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            contract.PORT_ENV: str(port),
+            contract.STATE_DIR_ENV: str(tmp_path / "state" / DECLARATION.id),
+            contract.REVISION_ENV: REVISION,
+        },
+    )
+    stand_in = None
+    try:
+        _wait_healthz(port, process)
+        stand_in = ServeStandIn(port)
+        yield Served(stand_in.url, port)
+    finally:
+        if stand_in is not None:
+            stand_in.stop()
+        process.terminate()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=15)
