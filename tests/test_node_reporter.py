@@ -129,7 +129,9 @@ def test_given_a_failing_a_skipped_and_an_unmarked_clause_when_check_repo_runs_t
     result = _check_repo(app, binding, _vitest_command())
     assert result.returncode == 1
     clauses = _receipt(tmp_path)["clauses"]
-    assert {clause for clause, value in clauses.items() if value["result"] == "fail"} == {
+    assert {
+        clause for clause, value in clauses.items() if value["result"] == "fail"
+    } == {
         failing,
         skipped,
         unmarked,

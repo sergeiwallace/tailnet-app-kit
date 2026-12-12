@@ -148,9 +148,18 @@ def test_given_a_root_value_that_is_not_a_boolean_when_loaded_then_validation_re
     tmp_path,
 ):
     path = _binding(tmp_path, root=False)
-    path.write_text(path.read_text().replace("alert_command", 'root = "yes"\nalert_command'))
+    path.write_text(
+        path.read_text().replace("alert_command", 'root = "yes"\nalert_command')
+    )
     result = run_cli(
-        "serve", "apply", "--app", SHELL, "--binding", str(path), "--machine", "example-host"
+        "serve",
+        "apply",
+        "--app",
+        SHELL,
+        "--binding",
+        str(path),
+        "--machine",
+        "example-host",
     )
     assert result.returncode == 2
     assert "root must be true or false" in result.stderr
