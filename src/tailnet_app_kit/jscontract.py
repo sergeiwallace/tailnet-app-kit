@@ -21,6 +21,8 @@ NAMES = (
     "HOST_ENV",
     "STATE_DIR_ENV",
     "REVISION_ENV",
+    "REPORT_ENV",
+    "CLAUSE_KINDS",
 )
 
 

@@ -78,7 +78,7 @@ uv run pytest tests/test_template.py
 | `tailnet-app-kit serve remove --app fleet-ops --binding web-apps.toml --machine example-host` | Removes the route the same way. |
 | `tailnet-app-kit health-probe --app fleet-ops --binding web-apps.toml --machine example-host` | Probes `/healthz`, counts consecutive failures, restarts the app and alerts once per failure streak. |
 | `tailnet-app-kit icons [--check] [--dir APP]` | Generates the icon set from `icons/app.svg` beside it with the `@vite-pwa/assets-generator` `minimal-2023` preset: `favicon.ico` (48 px), `favicon.svg`, `apple-touch-icon.png` (180 px), PWA icons at 64, 192 and 512 px and a 512 px maskable icon. `--check` regenerates into a temporary directory and exits 1 naming each committed file that differs or is missing. It runs the npm package's `tailnet-app-kit-icons`, so the app needs `@tailnet-app-kit/core` installed; the generated icons are committed, so a serving host needs no Node. |
-| `tailnet-app-kit check --repo --binding web-apps.toml --machine example-host` | Runs the app's own test suite with the `tailnet_app_kit.pytest_plugin` plugin and writes `repo-receipt.json`. A test marked `@pytest.mark.tailnet_app_kit_clause("WA-5")` proves that clause; a repo clause with no marked test fails. |
+| `tailnet-app-kit check --repo --binding web-apps.toml --machine example-host` | Runs the app's own test suite with the `tailnet_app_kit.pytest_plugin` plugin and writes `repo-receipt.json`. A test marked `@pytest.mark.tailnet_app_kit_clause("WA-5")` proves that clause; a repo clause with no marked test fails. `--test-command` runs another suite instead, such as vitest with the package's reporter ([Repo clauses in a Node app](#repo-clauses-in-a-node-app)). |
 | `tailnet-app-kit check --host --app fleet-ops --binding web-apps.toml --machine example-host` | Runs the host clauses on the serving host and writes `host-receipt.json`. |
 | `tailnet-app-kit check https://example-host.tailnet.example/fleet-ops/ --out conformance.json` | Fetches both receipts through the app's route, runs the remote clauses, writes `remote-receipt.json` beside the record, then the record with one merged result per clause WA-1 to WA-16, and judges WA-17. |
 
@@ -128,6 +128,31 @@ await listenMember(server);
 response (an error the handler throws becomes a 500 that still carries them) and writes the pid
 file. `healthHandler` and `securityHeaders` are exported on their own too. `listenMember` refuses
 any bind address that is not loopback.
+
+## Repo clauses in a Node app
+
+A Node app proves its repo clauses with vitest. Mark each test with the clauses it proves through
+`clauses(...)` from `@tailnet-app-kit/core/vitest-reporter`:
+
+```js
+import { test } from "vitest";
+import { clauses } from "@tailnet-app-kit/core/vitest-reporter";
+
+test("every response carries the security headers", clauses("WA-5"), async () => {
+  // ...
+});
+```
+
+Then point `check --repo` at vitest with the package's reporter:
+
+```sh
+tailnet-app-kit check --repo --binding web-apps.toml --machine example-host \
+  --test-command "npx vitest run --reporter=default --reporter=@tailnet-app-kit/core/vitest-reporter"
+```
+
+The reporter writes the same report as the pytest plugin, so a clause passes only when every test
+marked for it passed. A skipped marked test counts as a failure. An app with both a Python and a
+Node suite runs both in one `--test-command`; a failure on either side fails the clause.
 
 ## In a Vite frontend
 

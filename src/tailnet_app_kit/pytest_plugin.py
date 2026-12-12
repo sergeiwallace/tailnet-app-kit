@@ -9,7 +9,7 @@ import pytest
 from . import contract
 
 MARK = "tailnet_app_kit_clause"
-REPORT_ENV = "TAILNET_APP_KIT_REPORT"
+REPORT_ENV = contract.REPORT_ENV
 
 _results: dict[str, dict[str, str]] = {}
 
