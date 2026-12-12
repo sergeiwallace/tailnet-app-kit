@@ -341,6 +341,7 @@ def _private_words(row: AppRow, binding: Binding, own_id: str) -> list[str]:
     if row.exec_wrapper:
         segments.append(PurePath(row.exec_wrapper.split()[0]).name)
     segments.extend(PurePath(root).name for root in binding.state_roots.values())
+    segments.extend(PurePath(path).parent.name for path in binding.registries.values())
     words.update(segment for segment in segments if segment and segment != own_id)
     return sorted(word for word in words if word)
 
