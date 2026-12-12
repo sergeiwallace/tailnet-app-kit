@@ -87,6 +87,26 @@ host lock is held, 5 when the Serve config changed outside the command, 6 when t
 check failed and the command undid its own field, 7 when that undo failed, and 8 when the LocalAPI
 socket is missing or not writable.
 
+## Deploying the portal shell
+
+The portal shell is the one app served at the root route `/`. Its binding row sets
+`root = true`, and its declaration's `id` is `portal`:
+
+```toml
+[[app]]
+app = "portal"
+port = 8501
+machines = ["example-host"]
+repo_path = "/srv/portal"
+alert_command = "/usr/local/bin/alert"
+root = true
+```
+
+`serve apply` and `serve remove` then write and remove `/` instead of `/<id>`, and `check --host`
+judges WA-2 and WA-9 against `/`. Validation refuses `root` on any other app's row, so a member app
+can never take over the root route. The shell serves the registry itself, so `generate` writes no
+registry row for it.
+
 ## Retiring and re-enabling an app
 
 Setting `enabled = false` in an app's binding row retires it: the deploy disables and masks

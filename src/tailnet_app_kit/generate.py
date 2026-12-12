@@ -183,14 +183,16 @@ def registry_row(context: Context) -> str:
 def render(context: Context) -> dict[str, bytes]:
     check_against_binding(context.declaration, context.row, context.binding)
     app_id = context.declaration.id
-    return {
+    files = {
         f"{app_id}.service": app_unit(context).encode(),
         f"{app_id}-health.service": health_service(context).encode(),
         f"{app_id}-health.timer": health_timer(context).encode(),
         f"{app_label(app_id)}.plist": app_daemon(context),
         f"{health_label(app_id)}.plist": health_daemon(context),
-        "registry-row.json": registry_row(context).encode(),
     }
+    if not context.row.root:
+        files["registry-row.json"] = registry_row(context).encode()
+    return files
 
 
 def write(files: dict[str, bytes], out: Path) -> list[Path]:

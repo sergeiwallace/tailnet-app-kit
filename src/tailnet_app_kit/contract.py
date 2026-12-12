@@ -16,6 +16,9 @@ REGISTRY_REQUIRED_FIELDS: tuple[str, ...] = ("id", "title", "path", "upstream", 
 REGISTRY_KINDS: tuple[str, ...] = ("portal", "external")
 
 HEALTH_PATH = "/healthz"
+
+SHELL_APP = "portal"
+ROOT_PATH = "/"
 HEALTH_TIMEOUT_SECONDS = 2.0
 
 IDENTITY_HEADER = "Tailscale-User-Login"

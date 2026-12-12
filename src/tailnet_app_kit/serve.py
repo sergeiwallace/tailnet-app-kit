@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .contract import ROOT_PATH
+
 DEFAULT_SOCKET = "/var/run/tailscale/tailscaled.sock"
 CONFIG_PATH = "/localapi/v0/serve-config"
 STATUS_PATH = "/localapi/v0/status"
@@ -225,9 +227,11 @@ def _save(path: Path, config: dict, etag: str) -> None:
 
 
 class _Run:
-    def __init__(self, api: LocalAPI, app_id: str, port: int, state_dir: Path) -> None:
+    def __init__(
+        self, api: LocalAPI, app_id: str, port: int, state_dir: Path, root: bool
+    ) -> None:
         self.api = api
-        self.path = f"/{app_id}"
+        self.path = ROOT_PATH if root else f"/{app_id}"
         self.upstream = f"http://127.0.0.1:{port}"
         self.port = port
         self.before_file = state_dir / "serve-before.json"
@@ -341,8 +345,9 @@ def apply(
     state_dir: Path,
     lock_path: Path,
     lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+    root: bool = False,
 ) -> Outcome:
-    run = _Run(api, app_id, port, state_dir)
+    run = _Run(api, app_id, port, state_dir, root)
 
     def action() -> Outcome:
         before, etag = run.snapshot()
@@ -368,8 +373,9 @@ def remove(
     state_dir: Path,
     lock_path: Path,
     lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+    root: bool = False,
 ) -> Outcome:
-    run = _Run(api, app_id, port, state_dir)
+    run = _Run(api, app_id, port, state_dir, root)
 
     def action() -> Outcome:
         before, etag = run.snapshot()

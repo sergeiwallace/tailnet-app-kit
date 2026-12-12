@@ -38,7 +38,7 @@ INTEGER_RANGES = {
 DECLARATION_KEYS = frozenset((*REQUIRED_KEYS, *DEFAULTS))
 
 ROW_REQUIRED = ("app", "port", "machines", "repo_path", "alert_command")
-ROW_OPTIONAL = ("environment", "exec_wrapper", "environment_file", "enabled")
+ROW_OPTIONAL = ("environment", "exec_wrapper", "environment_file", "enabled", "root")
 ROW_KEYS = frozenset((*ROW_REQUIRED, *ROW_OPTIONAL))
 
 
@@ -78,6 +78,11 @@ class AppRow:
     exec_wrapper: str = ""
     environment_file: str = ""
     enabled: bool = True
+    root: bool = False
+
+    @property
+    def route(self) -> str:
+        return contract.ROOT_PATH if self.root else f"/{self.app}"
 
 
 @dataclass(frozen=True)
@@ -231,6 +236,13 @@ def _row(index: int, raw: object) -> AppRow:
     enabled = raw.get("enabled", True)
     if not isinstance(enabled, bool):
         raise BindingError(f"[[app]] row {name!r} enabled must be true or false")
+    root = raw.get("root", False)
+    if not isinstance(root, bool):
+        raise BindingError(f"[[app]] row {name!r} root must be true or false")
+    if root and raw["app"] != contract.SHELL_APP:
+        raise BindingError(
+            f"[[app]] row {name!r} sets root; only the {contract.SHELL_APP!r} shell's row may own {contract.ROOT_PATH}"
+        )
     return AppRow(
         app=raw["app"],
         port=port,
@@ -241,6 +253,7 @@ def _row(index: int, raw: object) -> AppRow:
         exec_wrapper=raw.get("exec_wrapper", ""),
         environment_file=raw.get("environment_file", ""),
         enabled=enabled,
+        root=root,
     )
 
 
