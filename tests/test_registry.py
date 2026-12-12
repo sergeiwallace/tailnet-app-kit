@@ -199,9 +199,7 @@ def test_given_the_shell_root_row_when_applied_then_it_adds_no_row(tmp_path):
     shell_repo = tmp_path / "shell"
     write_declaration(
         shell_repo,
-        EXAMPLE_DECLARATION.replace(
-            'id = "fleet-ops"', f'id = "{contract.SHELL_APP}"'
-        )
+        EXAMPLE_DECLARATION.replace('id = "fleet-ops"', f'id = "{contract.SHELL_APP}"')
         .replace('dependencies = ["pr-cache"]', "dependencies = []")
         .replace('"fleet-ops", "serve"', '"app-shell", "serve"'),
     )
@@ -211,5 +209,81 @@ def test_given_the_shell_root_row_when_applied_then_it_adds_no_row(tmp_path):
         f'repo_path = "{shell_repo}"\nalert_command = "/srv/user/bin/alert"\nroot = true\n'
     )
     result = host.run("apply", contract.SHELL_APP)
+    assert result.returncode == 0, result.stderr
+    assert host.registry.read_text() == PORTAL_ROWS
+
+
+def test_given_a_checkout_declaring_another_app_when_applied_then_exit_2_names_both_and_nothing_changes(
+    tmp_path,
+):
+    host = Host(tmp_path)
+    write_declaration(
+        tmp_path / "repo",
+        EXAMPLE_DECLARATION.replace('id = "fleet-ops"', 'id = "board"'),
+    )
+    result = host.run()
+    assert result.returncode == 2
+    assert "'board'" in result.stderr and "'fleet-ops'" in result.stderr
+    assert host.registry.read_text() == PORTAL_ROWS
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    [
+        "- id: beads\n  title: Beads again\n  path: /beads-2\n  upstream: http://127.0.0.1:1\n  kind: external\n",
+        "- id: beads-2\n  title: Beads again\n  path: /beads\n  upstream: http://127.0.0.1:1\n  kind: external\n",
+    ],
+)
+@pytest.mark.parametrize("action", ["apply", "remove"])
+def test_given_a_registry_with_a_duplicate_id_or_path_when_run_then_exit_2_names_it_and_nothing_changes(
+    tmp_path, duplicate, action
+):
+    rows = PORTAL_ROWS + duplicate
+    host = Host(tmp_path, rows=rows)
+    result = host.run(action)
+    assert result.returncode == 2
+    assert "duplicate" in result.stderr
+    assert host.registry.read_text() == rows
+
+
+def test_given_a_private_registry_file_when_applied_then_its_mode_is_kept(tmp_path):
+    host = Host(tmp_path)
+    host.registry.chmod(0o600)
+    assert host.run().returncode == 0
+    assert host.registry.stat().st_mode & 0o777 == 0o600
+
+
+def test_given_a_symlink_at_the_old_temporary_name_when_applied_then_its_target_is_untouched(
+    tmp_path,
+):
+    host = Host(tmp_path)
+    target = tmp_path / "elsewhere.txt"
+    target.write_text("keep\n")
+    (host.registry.parent / f".{host.registry.name}.tmp").symlink_to(target)
+    assert host.run().returncode == 0
+    assert target.read_text() == "keep\n"
+    assert host.rows()[-1] == FLEET_OPS_ROW
+
+
+def test_given_a_stale_row_for_the_shell_when_removed_then_it_goes(tmp_path):
+    host = Host(
+        tmp_path,
+        rows=PORTAL_ROWS
+        + f"- id: {contract.SHELL_APP}\n  title: Portal\n  path: /{contract.SHELL_APP}\n"
+        "  upstream: http://127.0.0.1:8501\n  kind: portal\n  health: /healthz\n",
+    )
+    shell_repo = tmp_path / "shell"
+    write_declaration(
+        shell_repo,
+        EXAMPLE_DECLARATION.replace('id = "fleet-ops"', f'id = "{contract.SHELL_APP}"')
+        .replace('dependencies = ["pr-cache"]', "dependencies = []")
+        .replace('"fleet-ops", "serve"', '"app-shell", "serve"'),
+    )
+    host.binding.write_text(
+        host.binding.read_text()
+        + f'\n[[app]]\napp = "{contract.SHELL_APP}"\nport = 8501\nmachines = ["example-host"]\n'
+        f'repo_path = "{shell_repo}"\nalert_command = "/srv/user/bin/alert"\nroot = true\n'
+    )
+    result = host.run("remove", contract.SHELL_APP)
     assert result.returncode == 0, result.stderr
     assert host.registry.read_text() == PORTAL_ROWS

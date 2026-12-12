@@ -21,7 +21,13 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from . import contract, receipts, registry, serve
-from .declaration import AppRow, Binding, BindingError, Declaration, load_declaration
+from .declaration import (
+    AppRow,
+    Binding,
+    BindingError,
+    Declaration,
+    load_row_declaration,
+)
 from .generate import Context, registry_entry, render
 
 FETCH_TIMEOUT = 10.0
@@ -840,7 +846,7 @@ def load_host_target(
     user: str,
 ) -> HostTarget:
     row = binding.row(app_id, machine)
-    declaration = load_declaration(Path(row.repo_path) / "webapp.toml")
+    declaration = load_row_declaration(row)
     return HostTarget(
         declaration,
         row,
