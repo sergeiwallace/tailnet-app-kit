@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from localapi_stub import LocalAPIStub, config_with
 from tailnet_app_kit import contract, receipts
@@ -254,6 +255,52 @@ class Proxy:
         self.server.server_close()
 
 
+class Shell:
+    def __init__(self, registry: Path) -> None:
+        self.forced: str | None = None
+        shell = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path != contract.SHELL_APPS_PATH:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                listed = [
+                    {**row, "health": shell.forced or shell.probe(row)}
+                    for row in yaml.safe_load(registry.read_text())
+                ]
+                body = json.dumps(listed).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def probe(row: dict) -> str:
+        if not row.get("health"):
+            return "unknown"
+        try:
+            with urllib.request.urlopen(
+                f"{row['upstream'].rstrip('/')}{row['health']}", timeout=2
+            ):
+                return "healthy"
+        except (urllib.error.URLError, OSError):
+            return "unhealthy"
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
 class Deployment:
     def __init__(self, tmp_path: Path, breaks: set[str]) -> None:
         self.tmp = tmp_path
@@ -304,6 +351,12 @@ class Deployment:
         env_lines = ", ".join(
             f'{key} = "{value}"' for key, value in environment.items()
         )
+        self.registry = tmp_path / "portal" / "apps.yaml"
+        self.registry.parent.mkdir()
+        self.registry.write_text(
+            "- id: beads\n  title: Beads\n  path: /beads\n"
+            "  upstream: http://127.0.0.1:4810\n  kind: portal\n  health: /healthz\n"
+        )
         self.binding = tmp_path / "web-apps.toml"
         self.binding.write_text(
             binding_text(
@@ -311,6 +364,9 @@ class Deployment:
                 repo_path=self.repo,
                 port=self.port,
                 extra_keys=f"environment = {{ {env_lines} }}",
+            ).replace(
+                f'state_root = "{self.state_root}"\n',
+                f'state_root = "{self.state_root}"\nregistry = "{self.registry}"\n',
             )
         )
         self.env = {
@@ -339,11 +395,26 @@ class Deployment:
         if "WA-9" in breaks:
             unit = self.systemd_dir / f"{APP}.service"
             unit.write_text(unit.read_text() + "# edited by hand\n")
+        merged = run_cli(
+            "registry",
+            "apply",
+            "--app",
+            APP,
+            "--binding",
+            str(self.binding),
+            "--machine",
+            "example-host",
+        )
+        assert merged.returncode == 0, merged.stderr
         if "host:WA-13" in breaks:
-            row = self.state / "generated" / "registry-row.json"
-            row.write_text(row.read_text().replace('"portal"', '"widget"'))
+            rows = yaml.safe_load(self.registry.read_text())
+            rows[-1]["kind"] = "widget"
+            self.registry.write_text(yaml.safe_dump(rows, sort_keys=False))
+        self.shell = Shell(self.registry)
+        if "shell:WA-13" in breaks:
+            self.shell.forced = "unhealthy"
         handlers = {
-            "/": "http://127.0.0.1:8501",
+            "/": f"http://127.0.0.1:{self.shell.port}",
             f"/{APP}": f"http://127.0.0.1:{self.port}",
         }
         if "WA-2" in breaks:
@@ -424,6 +495,7 @@ class Deployment:
         self.proxy.stop()
         self.supervisor.stop()
         self.localapi.stop()
+        self.shell.stop()
 
 
 @pytest.fixture
@@ -501,6 +573,7 @@ BREAKS = [
     ("WA-12", "host"),
     ("WA-13", "remote"),
     ("host:WA-13", "host"),
+    ("shell:WA-13", "host"),
     *[(f"repo:{clause}", "repo") for clause in REPO_CLAUSES],
 ]
 

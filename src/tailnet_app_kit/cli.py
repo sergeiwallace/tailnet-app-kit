@@ -73,6 +73,40 @@ def _serve(args: argparse.Namespace) -> int:
     return outcome.code
 
 
+def _registry(args: argparse.Namespace) -> int:
+    from . import registry
+    from .generate import registry_entry
+
+    try:
+        binding = load_binding(args.binding)
+        row = binding.row(args.app, args.machine)
+        path = binding.registry_path(args.machine)
+        lock_path = binding.lock_path(args.machine)
+        if args.registry_command == "apply" and not row.root:
+            declaration = load_declaration(Path(row.repo_path) / "webapp.toml")
+    except (BindingError, DeclarationError) as exc:
+        return _fail(str(exc))
+    if row.root:
+        print(
+            f"registry {args.registry_command}: {args.app} is the shell and has no registry row; nothing was changed"
+        )
+        return 0
+    if args.registry_command == "apply":
+        outcome = registry.apply(
+            path,
+            registry_entry(declaration, row),
+            lock_path=lock_path,
+            lock_timeout=args.lock_timeout,
+        )
+    else:
+        outcome = registry.remove(
+            path, args.app, lock_path=lock_path, lock_timeout=args.lock_timeout
+        )
+    stream = sys.stdout if outcome.code == 0 else sys.stderr
+    print(f"registry {args.registry_command}: {outcome.message}", file=stream)
+    return outcome.code
+
+
 def _platform() -> str:
     return "macos" if sys.platform == "darwin" else "linux"
 
@@ -204,6 +238,17 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--socket", default="/var/run/tailscale/tailscaled.sock")
         sub.add_argument("--lock-timeout", type=float, default=60.0)
         sub.set_defaults(handler=_serve)
+
+    registry_parser = commands.add_parser("registry")
+    registry_commands = registry_parser.add_subparsers(
+        dest="registry_command", required=True
+    )
+    for name in ("apply", "remove"):
+        sub = registry_commands.add_parser(name)
+        sub.add_argument("--app", required=True)
+        _binding_args(sub)
+        sub.add_argument("--lock-timeout", type=float, default=60.0)
+        sub.set_defaults(handler=_registry)
 
     probe = commands.add_parser("health-probe")
     probe.add_argument("--app", required=True)

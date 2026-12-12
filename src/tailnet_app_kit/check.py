@@ -20,9 +20,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from . import contract, receipts, serve
-from .declaration import AppRow, Binding, Declaration, load_declaration
-from .generate import Context, registry_row, render
+from . import contract, receipts, registry, serve
+from .declaration import AppRow, Binding, BindingError, Declaration, load_declaration
+from .generate import Context, registry_entry, render
 
 FETCH_TIMEOUT = 10.0
 RECOVERY_SECONDS = 15.0
@@ -725,24 +725,54 @@ def _host_wa12(target: HostTarget) -> dict[str, str]:
     )
 
 
-def _host_wa13(target: HostTarget) -> dict[str, str]:
-    path = target.state_dir / "generated" / "registry-row.json"
+def _shell_health(target: HostTarget) -> tuple[str | None, str]:
     try:
-        row = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return outcome(False, f"{path} is missing or not JSON")
-    if any(
-        not isinstance(row.get(name), str) or not row[name]
-        for name in contract.REGISTRY_REQUIRED_FIELDS
-    ):
-        return outcome(False, f"{path} lacks a required registry field")
-    if row["kind"] not in contract.REGISTRY_KINDS or (
-        row["kind"] == "portal" and not row.get("health")
-    ):
-        return outcome(False, f"{path} has kind {row['kind']!r} without a valid health")
-    if json.loads(registry_row(_context(target))) != row:
-        return outcome(False, f"{path} differs from the generated registry row")
-    return outcome(True, f"{path} validates against the registry schema")
+        config, _ = target.api.get_config()
+    except serve.Unreachable as exc:
+        return None, str(exc)
+    shell = (serve.handler_at(config, contract.ROOT_PATH) or {}).get("Proxy")
+    if not shell:
+        return None, f"no shell is served at {contract.ROOT_PATH}"
+    url = f"{shell.rstrip('/')}{contract.SHELL_APPS_PATH}"
+    try:
+        listed = json.loads(fetch(url).body)
+        row = next(item for item in listed if item.get("id") == target.app_id)
+    except (FetchError, ValueError, TypeError, AttributeError) as exc:
+        return None, f"{url} gave no app list: {exc}"
+    except StopIteration:
+        return None, f"{url} does not list {target.app_id}"
+    return str(row.get("health")), url
+
+
+def _host_wa13(target: HostTarget) -> dict[str, str]:
+    if target.row.root:
+        return outcome(
+            True,
+            "the root app is the shell: it serves the registry and owns the one service worker",
+        )
+    try:
+        path = target.binding.registry_path(target.machine)
+        row = registry.find(registry.load(path), target.app_id)
+    except (BindingError, registry.RegistryError) as exc:
+        return outcome(False, str(exc))
+    if row is None:
+        return outcome(False, f"{path} has no {target.app_id} row")
+    problem = registry.validate_row(row)
+    if problem is not None:
+        return outcome(False, f"the {target.app_id} row in {path} {problem}")
+    if row != registry_entry(target.declaration, target.row):
+        return outcome(
+            False, f"the {target.app_id} row in {path} differs from the generated row"
+        )
+    health, source = _shell_health(target)
+    if health != "healthy":
+        detail = (
+            source if health is None else f"{source} reports {target.app_id} {health}"
+        )
+        return outcome(False, detail)
+    return outcome(
+        True, f"{path} holds the generated row and {source} reports it healthy"
+    )
 
 
 HOST_CHECKS: dict[str, Callable[[HostTarget], dict[str, str]]] = {

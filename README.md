@@ -26,6 +26,7 @@ Each host keeps a private binding file with the values that name a host, a path 
 ```toml
 [host.example-host]
 state_root = "~/.local/state/tailnet-app-kit"
+registry = "/srv/portal/apps.yaml"
 
 [[app]]
 app = "fleet-ops"
@@ -76,10 +77,12 @@ uv run pytest tests/test_template.py
 | `tailnet-app-kit generate --declaration webapp.toml --binding web-apps.toml --machine example-host --out DIR` | Writes the unit, the health service and timer, both LaunchDaemons and the registry row. A second run changes no byte. |
 | `tailnet-app-kit serve apply --app fleet-ops --binding web-apps.toml --machine example-host` | Adds the app's `/<id>` route through tailscaled's LocalAPI with a conditional write, under a host-wide lock. |
 | `tailnet-app-kit serve remove --app fleet-ops --binding web-apps.toml --machine example-host` | Removes the route the same way. |
+| `tailnet-app-kit registry apply --app fleet-ops --binding web-apps.toml --machine example-host` | Adds or replaces the app's row in the portal registry file named by the host's `registry` key, under the same host lock. Other rows keep their content and order, and a second run changes no byte. Exits 3 when another row owns the app's path and 4 when the lock is held. |
+| `tailnet-app-kit registry remove --app fleet-ops --binding web-apps.toml --machine example-host` | Removes the app's row the same way. |
 | `tailnet-app-kit health-probe --app fleet-ops --binding web-apps.toml --machine example-host` | Probes `/healthz`, counts consecutive failures, restarts the app and alerts once per failure streak. |
 | `tailnet-app-kit icons [--check] [--dir APP]` | Generates the icon set from `icons/app.svg` beside it with the `@vite-pwa/assets-generator` `minimal-2023` preset: `favicon.ico` (48 px), `favicon.svg`, `apple-touch-icon.png` (180 px), PWA icons at 64, 192 and 512 px and a 512 px maskable icon. `--check` regenerates into a temporary directory and exits 1 naming each committed file that differs or is missing. It runs the npm package's `tailnet-app-kit-icons`, so the app needs `@tailnet-app-kit/core` installed; the generated icons are committed, so a serving host needs no Node. |
 | `tailnet-app-kit check --repo --binding web-apps.toml --machine example-host` | Runs the app's own test suite with the `tailnet_app_kit.pytest_plugin` plugin and writes `repo-receipt.json`. A test marked `@pytest.mark.tailnet_app_kit_clause("WA-5")` proves that clause; a repo clause with no marked test fails. `--test-command` runs another suite instead, such as vitest with the package's reporter ([Repo clauses in a Node app](#repo-clauses-in-a-node-app)). |
-| `tailnet-app-kit check --host --app fleet-ops --binding web-apps.toml --machine example-host` | Runs the host clauses on the serving host and writes `host-receipt.json`. |
+| `tailnet-app-kit check --host --app fleet-ops --binding web-apps.toml --machine example-host` | Runs the host clauses on the serving host and writes `host-receipt.json`. WA-13 passes when the registry file holds the generated row and the shell, found through the live Serve route `/`, lists the app as healthy in its `/api/apps`. |
 | `tailnet-app-kit check https://example-host.tailnet.example/fleet-ops/ --out conformance.json` | Fetches both receipts through the app's route, runs the remote clauses, writes `remote-receipt.json` beside the record, then the record with one merged result per clause WA-1 to WA-16, and judges WA-17. |
 
 `serve apply` and `serve remove` exit 3 when another upstream owns the path or the port, 4 when the
@@ -110,7 +113,8 @@ registry row for it.
 ## Retiring and re-enabling an app
 
 Setting `enabled = false` in an app's binding row retires it: the deploy disables and masks
-`<id>.service`, removes its `/<id>` route with `serve remove` and deletes its registry row. A masked
+`<id>.service`, removes its `/<id>` route with `serve remove` and its registry row with
+`registry remove`. A masked
 unit cannot start, so before re-enabling a retired app run `systemctl --user unmask <id>.service`,
 then set `enabled = true` and deploy again.
 

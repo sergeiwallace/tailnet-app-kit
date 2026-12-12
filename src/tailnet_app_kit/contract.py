@@ -14,6 +14,7 @@ RESPONSE_KINDS: tuple[str, ...] = ("html", "api", "asset", "error")
 REGISTRY_FIELDS: tuple[str, ...] = ("id", "title", "path", "upstream", "kind", "health")
 REGISTRY_REQUIRED_FIELDS: tuple[str, ...] = ("id", "title", "path", "upstream", "kind")
 REGISTRY_KINDS: tuple[str, ...] = ("portal", "external")
+SHELL_APPS_PATH = "/api/apps"
 
 HEALTH_PATH = "/healthz"
 
