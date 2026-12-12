@@ -11,6 +11,7 @@ for this app, with the port it was created for:
 ```toml
 [host.example-host]
 state_root = "~/.local/state/tailnet-app-kit"
+registry = "/srv/portal/apps.yaml"
 
 [[app]]
 app = "{{ app_id }}"
@@ -21,6 +22,7 @@ alert_command = "/usr/local/bin/alert"
 ```
 
 `tailnet-app-kit generate` refuses a port another app in the same binding file already uses.
+`registry` is the portal registry file the host's shell reads.
 
 ## Deploy
 
@@ -45,17 +47,18 @@ loginctl enable-linger "$USER"
 ```
 
 On macOS, install the two plists in `/Library/LaunchDaemons` and load each with
-`sudo launchctl bootstrap system <plist>`. Add `registry-row.json` to the host's portal
-registry. Then add the route:
+`sudo launchctl bootstrap system <plist>`. Then add the route and the registry row:
 
 ```sh
 tailnet-app-kit serve apply --app {{ app_id }} --binding web-apps.toml --machine example-host
+tailnet-app-kit registry apply --app {{ app_id }} --binding web-apps.toml --machine example-host
 ```
 
 `serve apply` exits 3 when another upstream owns `/{{ app_id }}` or the port, 4 when
 another command holds the host's Serve lock, 5 when the Serve config changed outside the command,
 6 when the write or its check failed and it undid its own field, 7 when that undo failed, and 8
-when the LocalAPI socket is missing or not writable.
+when the LocalAPI socket is missing or not writable. `registry apply` exits 3 when another row
+owns `/{{ app_id }}` and 4 when the host lock is held.
 
 ## Check
 
@@ -80,5 +83,6 @@ commands. The URL and the manifest scope stay the same, so a pinned app keeps wo
 ## Remove
 
 Set `enabled = false` in this app's binding row and deploy again: the unit is masked, the Serve
-route is removed with `tailnet-app-kit serve remove` and the registry row is deleted. Before
+route is removed with `tailnet-app-kit serve remove` and the registry row with
+`tailnet-app-kit registry remove`. Before
 enabling it again, run `systemctl --user unmask {{ app_id }}.service`.

@@ -40,6 +40,7 @@ DECLARATION_KEYS = frozenset((*REQUIRED_KEYS, *DEFAULTS))
 ROW_REQUIRED = ("app", "port", "machines", "repo_path", "alert_command")
 ROW_OPTIONAL = ("environment", "exec_wrapper", "environment_file", "enabled", "root")
 ROW_KEYS = frozenset((*ROW_REQUIRED, *ROW_OPTIONAL))
+HOST_KEYS = frozenset(("state_root", "registry"))
 
 
 class DeclarationError(ValueError):
@@ -90,6 +91,7 @@ class Binding:
     path: Path
     rows: tuple[AppRow, ...]
     state_roots: dict[str, str] = field(default_factory=dict)
+    registries: dict[str, str] = field(default_factory=dict)
 
     def row(self, app: str, machine: str) -> AppRow:
         for row in self.rows:
@@ -108,6 +110,14 @@ class Binding:
 
     def lock_path(self, machine: str) -> Path:
         return self.state_root(machine) / "serve.lock"
+
+    def registry_path(self, machine: str) -> Path:
+        path = self.registries.get(machine)
+        if path is None:
+            raise BindingError(
+                f"[host.{machine}] registry is missing: name the portal registry file the shell reads"
+            )
+        return Path(path)
 
 
 def _title(key: str, value: object, limit: int) -> str:
@@ -269,19 +279,27 @@ def validate_binding(data: Mapping[str, object], path: Path) -> Binding:
     if not isinstance(hosts, dict):
         raise BindingError("binding [host] must be a table")
     state_roots: dict[str, str] = {}
+    registries: dict[str, str] = {}
     for machine, table in hosts.items():
-        if not isinstance(table, dict) or set(table) != {"state_root"}:
+        if (
+            not isinstance(table, dict)
+            or "state_root" not in table
+            or not set(table) <= HOST_KEYS
+        ):
             raise BindingError(
-                f"[host.{machine}] must hold exactly one key, state_root"
+                f"[host.{machine}] must hold state_root and may hold registry, and no other key"
             )
-        root = table["state_root"]
-        if isinstance(root, str):
-            root = os.path.expanduser(root)
-        if not isinstance(root, str) or not PurePath(root).is_absolute():
-            raise BindingError(
-                f"[host.{machine}] state_root must be an absolute path or start with ~"
-            )
-        state_roots[machine] = root
+        for key, found in (("state_root", state_roots), ("registry", registries)):
+            if key not in table:
+                continue
+            value = table[key]
+            if isinstance(value, str):
+                value = os.path.expanduser(value)
+            if not isinstance(value, str) or not PurePath(value).is_absolute():
+                raise BindingError(
+                    f"[host.{machine}] {key} must be an absolute path or start with ~"
+                )
+            found[machine] = value
     seen: dict[tuple[str, int], str] = {}
     for row in rows:
         for machine in row.machines:
@@ -291,7 +309,9 @@ def validate_binding(data: Mapping[str, object], path: Path) -> Binding:
                     f"port {row.port} on machine {machine!r} is used by both {other!r} and {row.app!r}"
                 )
             seen[(machine, row.port)] = row.app
-    return Binding(path=Path(path), rows=rows, state_roots=state_roots)
+    return Binding(
+        path=Path(path), rows=rows, state_roots=state_roots, registries=registries
+    )
 
 
 def load_binding(path: Path) -> Binding:

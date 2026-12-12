@@ -168,16 +168,20 @@ def health_daemon(context: Context) -> bytes:
     return plistlib.dumps(plist, sort_keys=True)
 
 
-def registry_row(context: Context) -> str:
-    row = {
-        "id": context.declaration.id,
-        "title": context.declaration.title,
-        "path": f"/{context.declaration.id}",
-        "upstream": f"http://127.0.0.1:{context.row.port}",
+def registry_entry(declaration: Declaration, row: AppRow) -> dict[str, str]:
+    return {
+        "id": declaration.id,
+        "title": declaration.title,
+        "path": row.route,
+        "upstream": f"http://127.0.0.1:{row.port}",
         "kind": "portal",
         "health": contract.HEALTH_PATH,
     }
-    return json.dumps(row, indent=2, sort_keys=True) + "\n"
+
+
+def registry_row(context: Context) -> str:
+    entry = registry_entry(context.declaration, context.row)
+    return json.dumps(entry, indent=2, sort_keys=True) + "\n"
 
 
 def render(context: Context) -> dict[str, bytes]:

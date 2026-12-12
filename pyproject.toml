@@ -5,7 +5,7 @@ description = "Serve, supervise, health-check and verify internal web apps behin
 readme = "README.md"
 requires-python = ">=3.11"
 license = "BSD-3-Clause"
-dependencies = []
+dependencies = ["pyyaml>=6"]
 
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.115", "uvicorn>=0.30"]
