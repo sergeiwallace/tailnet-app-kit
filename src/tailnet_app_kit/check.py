@@ -593,7 +593,7 @@ def _host_wa2(target: HostTarget) -> dict[str, str]:
         config, _ = target.api.get_config()
     except serve.Unreachable as exc:
         return outcome(False, str(exc))
-    path = f"/{target.app_id}"
+    path = target.row.route
     handler = serve.handler_at(config, path)
     if handler != {"Proxy": target.upstream}:
         return outcome(False, f"{path} maps to {handler!r}, not {target.upstream}")
@@ -682,7 +682,7 @@ def _host_wa9(target: HostTarget) -> dict[str, str]:
         config, _ = target.api.get_config()
     except serve.Unreachable as exc:
         return outcome(False, str(exc))
-    if serve.handler_at(config, f"/{target.app_id}") != {"Proxy": target.upstream}:
+    if serve.handler_at(config, target.row.route) != {"Proxy": target.upstream}:
         return outcome(False, "the live Serve mapping differs from the generated one")
     return outcome(
         True, "the installed units and the live mapping match a fresh generation"

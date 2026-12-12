@@ -66,6 +66,7 @@ def _serve(args: argparse.Namespace) -> int:
         state_dir=state_dir,
         lock_path=lock_path,
         lock_timeout=args.lock_timeout,
+        root=row.root,
     )
     stream = sys.stdout if outcome.code == 0 else sys.stderr
     print(f"serve {args.serve_command}: {outcome.message}", file=stream)
