@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import os
 from pathlib import Path
 
 import pytest
@@ -287,3 +288,72 @@ def test_given_a_stale_row_for_the_shell_when_removed_then_it_goes(tmp_path):
     result = host.run("remove", contract.SHELL_APP)
     assert result.returncode == 0, result.stderr
     assert host.registry.read_text() == PORTAL_ROWS
+
+
+def test_given_a_new_registry_file_when_applied_then_it_follows_the_umask(tmp_path):
+    host = Host(tmp_path, rows=None)
+    previous = os.umask(0o077)
+    try:
+        assert host.run().returncode == 0
+    finally:
+        os.umask(previous)
+    assert host.registry.stat().st_mode & 0o777 == 0o600
+
+
+def test_given_a_title_naming_the_registry_directory_when_generated_then_it_fails_naming_the_field(
+    tmp_path,
+):
+    host = Host(tmp_path)
+    host.binding.write_text(
+        host.binding.read_text().replace(
+            f'registry = "{host.registry}"',
+            'registry = "/srv/private-portal/apps.yaml"',
+        )
+    )
+    write_declaration(
+        tmp_path / "repo",
+        EXAMPLE_DECLARATION.replace(
+            'title = "Fleet operations"', 'title = "private-portal board"'
+        ),
+    )
+    result = run_cli(
+        "generate",
+        "--declaration",
+        str(tmp_path / "repo" / "webapp.toml"),
+        "--binding",
+        str(host.binding),
+        "--machine",
+        "example-host",
+        "--out",
+        str(tmp_path / "out"),
+        "--kit-command",
+        "tailnet-app-kit",
+        "--user",
+        "user",
+    )
+    assert result.returncode == 2
+    assert "title" in result.stderr and "private-portal" in result.stderr
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("health-probe", "--app", "fleet-ops"),
+        ("check", "--host", "--app", "fleet-ops", "--socket", "/nonexistent.sock"),
+    ],
+)
+def test_given_a_checkout_declaring_another_app_when_probed_or_host_checked_then_exit_2_names_both(
+    tmp_path, command
+):
+    host = Host(tmp_path)
+    write_declaration(
+        tmp_path / "repo",
+        EXAMPLE_DECLARATION.replace('id = "fleet-ops"', 'id = "board"'),
+    )
+    result = run_cli(
+        *command, "--binding", str(host.binding), "--machine", "example-host"
+    )
+    assert result.returncode == 2
+    assert "'board'" in result.stderr and "'fleet-ops'" in result.stderr
+    assert not (host.state_root / "fleet-ops" / "health.json").exists()
