@@ -9,7 +9,13 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .declaration import BindingError, DeclarationError, load_binding, load_declaration
+from .declaration import (
+    BindingError,
+    DeclarationError,
+    load_binding,
+    load_declaration,
+    load_row_declaration,
+)
 
 USAGE_EXIT = 2
 ICONS_BIN = "tailnet-app-kit-icons"
@@ -83,12 +89,12 @@ def _registry(args: argparse.Namespace) -> int:
         path = binding.registry_path(args.machine)
         lock_path = binding.lock_path(args.machine)
         if args.registry_command == "apply" and not row.root:
-            declaration = load_declaration(Path(row.repo_path) / "webapp.toml")
+            declaration = load_row_declaration(row)
     except (BindingError, DeclarationError) as exc:
         return _fail(str(exc))
-    if row.root:
+    if args.registry_command == "apply" and row.root:
         print(
-            f"registry {args.registry_command}: {args.app} is the shell and has no registry row; nothing was changed"
+            f"registry apply: {args.app} is the shell and has no registry row; nothing was changed"
         )
         return 0
     if args.registry_command == "apply":
@@ -117,7 +123,7 @@ def _health_probe(args: argparse.Namespace) -> int:
     try:
         binding = load_binding(args.binding)
         row = binding.row(args.app, args.machine)
-        declaration = load_declaration(Path(row.repo_path) / "webapp.toml")
+        declaration = load_row_declaration(row)
         state_dir = binding.app_state_dir(args.app, args.machine)
     except (BindingError, DeclarationError) as exc:
         return _fail(str(exc))

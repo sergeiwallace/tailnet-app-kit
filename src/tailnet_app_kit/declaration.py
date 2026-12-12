@@ -200,6 +200,16 @@ def load_declaration(path: Path) -> Declaration:
     return validate_declaration(data)
 
 
+def load_row_declaration(row: AppRow) -> Declaration:
+    declaration = load_declaration(Path(row.repo_path) / "webapp.toml")
+    if declaration.id != row.app:
+        raise DeclarationError(
+            "id",
+            f"{row.repo_path} declares {declaration.id!r}, but its binding row is for {row.app!r}",
+        )
+    return declaration
+
+
 def _row(index: int, raw: object) -> AppRow:
     if not isinstance(raw, dict):
         raise BindingError(f"[[app]] row {index} must be a table")

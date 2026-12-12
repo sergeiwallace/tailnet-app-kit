@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -30,6 +31,11 @@ def load(path: Path) -> list[dict]:
         return []
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         raise RegistryError(f"registry {path} must be a list of app rows")
+    for key in ("id", "path"):
+        values = [row.get(key) for row in rows]
+        for value in values:
+            if values.count(value) > 1:
+                raise RegistryError(f"registry {path} has duplicate {key} {value!r}")
     return rows
 
 
@@ -39,12 +45,25 @@ def find(rows: list[dict], app_id: str) -> dict | None:
 
 def _write(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(
-        yaml.safe_dump(rows, sort_keys=False, default_flow_style=False),
-        encoding="utf-8",
+    try:
+        mode = path.stat().st_mode & 0o777
+    except FileNotFoundError:
+        mode = 0o644
+    handle, temporary = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
     )
-    os.replace(temporary, path)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(
+                yaml.safe_dump(rows, sort_keys=False, default_flow_style=False)
+            )
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def _locked(lock_path: Path, lock_timeout: float, action) -> Outcome:
