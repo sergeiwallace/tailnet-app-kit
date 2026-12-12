@@ -28,6 +28,10 @@
       "types": "./js/icons.d.ts",
       "import": "./js/icons.js"
     },
+    "./vitest-reporter": {
+      "types": "./js/vitest-reporter.d.ts",
+      "import": "./js/vitest-reporter.js"
+    },
     "./contract.json": "./js/contract.json"
   },
   "bin": {
@@ -44,10 +48,14 @@
     "smol-toml": "^1.9.1"
   },
   "peerDependencies": {
-    "vite": ">=7.0.0"
+    "vite": ">=7.0.0",
+    "vitest": ">=3.0.0"
   },
   "peerDependenciesMeta": {
     "vite": {
+      "optional": true
+    },
+    "vitest": {
       "optional": true
     }
   },

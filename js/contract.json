@@ -1,4 +1,61 @@
 {
+  "CLAUSE_KINDS": {
+    "WA-1": [
+      "host"
+    ],
+    "WA-10": [
+      "remote"
+    ],
+    "WA-11": [
+      "repo",
+      "remote"
+    ],
+    "WA-12": [
+      "host",
+      "remote"
+    ],
+    "WA-13": [
+      "repo",
+      "host",
+      "remote"
+    ],
+    "WA-14": [
+      "repo"
+    ],
+    "WA-15": [
+      "repo"
+    ],
+    "WA-16": [
+      "repo"
+    ],
+    "WA-2": [
+      "host"
+    ],
+    "WA-3": [
+      "repo",
+      "remote"
+    ],
+    "WA-4": [
+      "remote"
+    ],
+    "WA-5": [
+      "repo",
+      "remote"
+    ],
+    "WA-6": [
+      "repo",
+      "remote"
+    ],
+    "WA-7": [
+      "host"
+    ],
+    "WA-8": [
+      "host"
+    ],
+    "WA-9": [
+      "host"
+    ]
+  },
   "DECLARATION": {
     "defaults": {
       "dependencies": [],
@@ -47,6 +104,7 @@
   "IDENTITY_HEADER": "Tailscale-User-Login",
   "PORT_ENV": "TAILNET_APP_PORT",
   "RECEIPTS_ROUTE": "/.well-known/tailnet-app-kit/receipts.json",
+  "REPORT_ENV": "TAILNET_APP_KIT_REPORT",
   "RESPONSE_KINDS": [
     "html",
     "api",

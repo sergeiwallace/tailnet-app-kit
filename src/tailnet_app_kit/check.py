@@ -409,7 +409,7 @@ def run_repo(
 ) -> int:
     with tempfile.TemporaryDirectory(prefix="tak-repo-") as scratch:
         report = Path(scratch) / "clauses.json"
-        environment = {**os.environ, "TAILNET_APP_KIT_REPORT": str(report)}
+        environment = {**os.environ, contract.REPORT_ENV: str(report)}
         completed = subprocess.run(
             test_command, cwd=directory, env=environment, check=False, timeout=3600
         )
