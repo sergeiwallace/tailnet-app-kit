@@ -158,9 +158,9 @@ def test_given_a_port_at_a_bound_when_rendered_then_the_app_is_created_with_it(
     assert f"port = {port}\n" in deploy
     assert f"apiPort: {port} " in (app / "vite.config.js").read_text()
     answers = (app / ".copier-answers.yml").read_text().splitlines()
-    assert answers[0] == f"_src_path: {PACKAGE}"
+    source_line = answers.index(f"_src_path: {PACKAGE}") + 1
     assert [
         finding
         for finding in scan_tree(app)
-        if not finding.startswith(".copier-answers.yml:1:")
+        if not finding.startswith(f".copier-answers.yml:{source_line}:")
     ] == []
